@@ -15,7 +15,7 @@
 .pill{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .g{background:#EAF3DE;color:#27500A}.r{background:#FCEBEB;color:#791F1F}.a{background:#FAEEDA;color:#633806}.b{background:#E6F1FB;color:#0C447C}
 .btns{display:flex;gap:8px}.btn{flex:1;text-align:center;text-decoration:none;font-weight:600;font-size:13.500px;border-radius:12px;padding:12px 4px;white-space:nowrap}
-.p{background:#182B49;color:#fff}a.btn.p{flex:1.600}.o{border:1px solid #B3B3B3;color:#182B49}
+.p{background:#182B49;color:#fff}.btn.dir{flex:1.600}.o{border:1px solid #B3B3B3;color:#182B49}
 .q{border:1px solid #182B49;background:#fff;color:#182B49;font-weight:600;font-size:12px;border-radius:999px;padding:4px 10px;cursor:pointer;font-family:inherit}
 button.btn{font-family:inherit;cursor:pointer;border:0}button.btn.o{border:1px solid #B3B3B3;background:#fff}
 .hero{display:flex;align-items:center;gap:12px;margin-bottom:12px}.drop{width:44px;height:44px;border-radius:14px;background:#185FA5;display:flex;align-items:center;justify-content:center;flex:none}
@@ -36,6 +36,9 @@ var REPORTS="https://services1.arcgis.com/eGSDp8lpKe5izqVc/arcgis/rest/services/
 var FORM="https://survey123.arcgis.com/share/15b8152ea8b94ac083eb1fe96027a0d5?field:station_name=";
 // Street view inside the card. The Google key must allow this website. Set to false to show a button instead.
 var SV_EMBED=true;
+// Walking routes come from ArcGIS routing. This key only works on this website and only for routing.
+var ROUTE="https://route-api.arcgis.com/arcgis/rest/services/World/Route/NAServer/Route_World",ROUTE_KEY="AAPTa9mIy5HdDUUCWxDswms45fQ..DSlMhx4u4jg80J3arrbXDOqyPT7sb7VLsASsO9Gw4LtfpfCIXOXcubmzF7m7cs1YDuqf2dUH0TS83PowvRPpJt_M0X7cwB2xrtkBZQ9cQNeOZczlc7OHEk8SlIOTuvE2YNkL0s8f9xg8YcgnRuNwVySjdlIWeqZKcuCshs01B45fqIqT5ORGu2dR3xuL_QuZ0C1Gc2PvPOwp2HAfd_Jp46VvxyQET1qu0pNzAGqnTnZfPSoWRijNHdjxdYSFCbpnAT1_7HZZFN7l";
+var routeLib=null,walkMode=null,routeOn=false,routeBusy=false,routeErr=false,routeG=null,routeInfo="",routeFor=-1,routeFrom=null;
 var HOME={center:[-117.2325,32.8772],zoom:14.700,tilt:0,heading:0};
 var stations=[],reports={},picked=null,me=null,Point=null,game=false,watch=null,demo=null,hdg=0,lastFix=null,msg="",view,stLayer,meLayer,Graphic,drawnKey="";
 // Newest report for a station. Older than 30 days counts as no report.
@@ -63,14 +66,15 @@ function draw(){var t=target(),h,walk="";
   +'<div class="r1"><div class="nm">'+esc(t.station_name)+'</div><span class="pill '+s.cls+'">'+s.word+'</span></div>'
   +'<div class="ds">'+esc(t.description||"")+(s.word!="No reports"?" · Reported "+new Date(reports[t.station_name].t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")+'</div>'
   +(SV_EMBED&&picked&&t.streetview_url?'<iframe class="sv" title="Street view of this station" loading="lazy" allowfullscreen src="'+esc(t.streetview_url)+'"></iframe>':'')
-  +'<div class="btns"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+t.latitude+','+t.longitude+'"><span id="dst"></span></a>'
+  +'<div class="btns"><button class="btn p dir"><span id="dst"></span></button>'
   +(SV_EMBED&&picked&&t.streetview_url?'':'<a class="btn o" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+t.latitude+','+t.longitude+'">Street view</a>')
   +'<a class="btn o" target="_blank" rel="noopener" href="'+FORM+encodeURIComponent(t.station_name)+'">Report</a></div>';}
- if(t){var dd=me?dist(me,t):null;walk=dd==null?"Directions":(dd<20?"You are here":far(dd)+" · Walk there");}
+ if(t){var dd=me?dist(me,t):null;walk=routeBusy?"Finding route...":(routeErr?"No route · Try again":(routeInfo&&routeFor==t.i?routeInfo:(dd==null?"Directions":(dd<20?"You are here":far(dd)+" · Walk there"))));}
  // Only rebuild the card when it really changed, so buttons stay tappable while you walk.
  var c=document.getElementById("card"),ds=document.getElementById("dst");
  if(h==cardKey){if(ds)ds.textContent=walk;document.getElementById("loc").className=game?"on":"";return;}
- cardKey=h;c.innerHTML=h;ds=document.getElementById("dst");if(ds)ds.textContent=walk;var x=c.querySelector(".x");if(x)x.onclick=function(){picked=null;draw();pins();};
+ cardKey=h;c.innerHTML=h;ds=document.getElementById("dst");if(ds)ds.textContent=walk;var x=c.querySelector(".x");if(x)x.onclick=function(){picked=null;clearRoute();draw();pins();drawMe();};
+ var dir=c.querySelector(".dir");if(dir)dir.onclick=startRoute;
  var q=c.querySelector(".q");if(q)q.onclick=function(){stop();};
  var go=c.querySelector(".go");if(go)go.onclick=function(){document.getElementById("loc").onclick();};
  var dm=c.querySelector(".dm");if(dm)dm.onclick=function(){if(!demo&&watch==null)startDemo();};
@@ -80,6 +84,23 @@ var DOTS={};
 function dot(color,big,tick){var k=color+big+tick;if(DOTS[k])return DOTS[k];
  var svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="'+(big?25:27)+'" fill="'+color+'" stroke="'+(big?"#FFCD00":"#ffffff")+'" stroke-width="'+(big?9:6)+'"/>'+(tick?'<path d="M20 33l8 8 16-17" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>':'')+'</svg>';
  return DOTS[k]="data:image/svg+xml;base64,"+btoa(svg);}
+// Directions: ask ArcGIS for a walking route from you to the station, then draw it on the map.
+function clearRoute(){routeOn=false;routeBusy=false;routeErr=false;routeG=null;routeInfo="";routeFor=-1;routeFrom=null;}
+function startRoute(){var t=target();if(!t)return;if(picked!=t||routeErr){clearRoute();}picked=t;routeOn=true;
+ if(me)solveRoute();else if(!game&&watch==null&&!demo)document.getElementById("loc").onclick();
+ draw();pins();}
+function solveRoute(){var t=picked;if(!t||!me||routeBusy||!routeLib)return;
+ // Ask again only after you have moved 60 m, to keep the number of requests low.
+ if(routeFor==t.i&&routeFrom&&(demo||dist(routeFrom,me)<60))return;
+ var from={latitude:me.latitude,longitude:me.longitude};routeBusy=true;routeErr=false;draw();
+ function pt(p){return new Graphic({geometry:{type:"point",longitude:p.longitude,latitude:p.latitude}});}
+ (walkMode?Promise.resolve(walkMode):routeLib.networkService.fetchServiceDescription(ROUTE,ROUTE_KEY).then(function(d){
+   walkMode=(d.supportedTravelModes||[]).filter(function(m){return m.name=="Walking Time";})[0]||null;return walkMode;}))
+ .then(function(mode){return routeLib.route.solve(ROUTE,new routeLib.RouteParameters({apiKey:ROUTE_KEY,stops:new routeLib.FeatureSet({features:[pt(from),pt(t)]}),travelMode:mode,returnDirections:false,outSpatialReference:{wkid:4326}}));})
+ .then(function(r){var g=r.routeResults[0].route,a=g.attributes||{};if(picked!=t)return;routeG=g.geometry;routeFor=t.i;routeFrom=from;
+   routeInfo=(a.Total_WalkTime!=null?Math.max(1,Math.round(a.Total_WalkTime))+" min walk":"Route")+(a.Total_Kilometers!=null?" · "+far(a.Total_Kilometers*1000):"");})
+ .catch(function(){routeErr=true;routeG=null;routeInfo="";routeOn=false;})
+ .then(function(){routeBusy=false;draw();drawMe();});}
 // Station dots. Only redrawn when something changed.
 function pins(){if(!stLayer)return;var t=target(),key=(t?t.i:-1)+"|"+JSON.stringify(reports)+"|"+stations.length;if(key==drawnKey)return;drawnKey=key;stLayer.removeAll();
  stations.forEach(function(s){var big=t&&t.i==s.i,st=status(s),tick=st.word=="Working";stLayer.add(new Graphic({geometry:{type:"point",longitude:s.longitude,latitude:s.latitude},attributes:{i:s.i},
@@ -88,7 +109,8 @@ function pins(){if(!stLayer)return;var t=target(),key=(t?t.i:-1)+"|"+JSON.string
 // You (navy circle with a yellow arrow) and the dotted line to the station.
 var ME_ICON="data:image/svg+xml;base64,"+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="20" fill="#182B49" stroke="#fff" stroke-width="4"/><path d="M24 11l9 20-9-5-9 5z" fill="#FFCD00"/></svg>');
 function drawMe(){if(!meLayer)return;meLayer.removeAll();if(!game||!me){placeMe();return;}var t=target();
- if(t)meLayer.add(new Graphic({geometry:{type:"polyline",paths:[[[me.longitude,me.latitude],[t.longitude,t.latitude]]]},symbol:{type:"line-3d",symbolLayers:[{type:"line",size:5,material:{color:"#FFCD00"},cap:"round",pattern:{type:"style",style:"dash"}}]}}));
+ if(t&&routeG&&routeFor==t.i)meLayer.add(new Graphic({geometry:routeG,symbol:{type:"line-3d",symbolLayers:[{type:"line",size:7,material:{color:"#185FA5"},cap:"round",join:"round"}]}}));
+ else if(t)meLayer.add(new Graphic({geometry:{type:"polyline",paths:[[[me.longitude,me.latitude],[t.longitude,t.latitude]]]},symbol:{type:"line-3d",symbolLayers:[{type:"line",size:5,material:{color:"#FFCD00"},cap:"round",pattern:{type:"style",style:"dash"}}]}}));
  placeMe();}
 // Your icon is drawn on top of the map so buildings can never hide it.
 function placeMe(){var el=document.getElementById("me");if(!game||!me||!view||!Point){el.style.display="none";return;}
@@ -97,10 +119,10 @@ function placeMe(){var el=document.getElementById("me");if(!game||!me||!view||!P
 // Called every time the phone gives a new position.
 function fix(lat,lon){var now={latitude:lat,longitude:lon};
  if(!lastFix)lastFix=now;else if(dist(lastFix,now)>4){hdg=bearing(lastFix,now);lastFix=now;}
- me=now;game=true;msg="";
+ me=now;game=true;msg="";if(routeOn)solveRoute();
  if(view)view.goTo({center:[lon,lat],zoom:18.600,tilt:65,heading:hdg},{duration:700}).catch(function(){});
  draw();pins();drawMe();}
-function stop(text){if(watch!=null)navigator.geolocation.clearWatch(watch);if(demo)clearInterval(demo);watch=null;demo=null;game=false;me=null;lastFix=null;hdg=0;msg=text||"";
+function stop(text){if(watch!=null)navigator.geolocation.clearWatch(watch);if(demo)clearInterval(demo);clearRoute();watch=null;demo=null;game=false;me=null;lastFix=null;hdg=0;msg=text||"";
  if(view)view.goTo(HOME,{duration:700}).catch(function(){});draw();pins();drawMe();}
 // Practice walk for testing away from campus: add ?demo=1 to the link.
 var WALK=[[32.8811,-117.2376],[32.8797,-117.2370],[32.8788,-117.2359],[32.8776,-117.2352],[32.8771,-117.2338],[32.8785,-117.2327],[32.8801,-117.2340],[32.8811,-117.2376]];
@@ -134,7 +156,8 @@ function gameStyle(st){var B="https://basemaps.arcgis.com/arcgis/rest/services/W
   if(l.type=="symbol"){if(!/^(Road|Education|Landmark|Building|Park or farming|Neighborhood)$/.test(g)||/arrow|shield/i.test(id))return;
    l.paint=l.paint||{};l.paint["text-color"]="#182B49";l.paint["text-halo-color"]="#FFFFFF";l.paint["text-halo-width"]=1.500;out.push(l);}});
  st.layers=out;return st;}
-require(["esri/Map","esri/views/SceneView","esri/layers/GraphicsLayer","esri/layers/SceneLayer","esri/Graphic","esri/geometry/Point","esri/Basemap","esri/layers/VectorTileLayer"],function(Map,SceneView,GraphicsLayer,SceneLayer,G,P,Basemap,VectorTileLayer){
+require(["esri/Map","esri/views/SceneView","esri/layers/GraphicsLayer","esri/layers/SceneLayer","esri/Graphic","esri/geometry/Point","esri/Basemap","esri/layers/VectorTileLayer","esri/rest/route","esri/rest/support/RouteParameters","esri/rest/support/FeatureSet","esri/rest/networkService"],function(Map,SceneView,GraphicsLayer,SceneLayer,G,P,Basemap,VectorTileLayer,route,RouteParameters,FeatureSet,networkService){
+ routeLib={route:route,RouteParameters:RouteParameters,FeatureSet:FeatureSet,networkService:networkService};
  Graphic=G;Point=P;stLayer=new GraphicsLayer({elevationInfo:{mode:"relative-to-scene"}});meLayer=new GraphicsLayer({elevationInfo:{mode:"relative-to-scene"}});
  // Real building shapes from OpenStreetMap, drawn in 3D.
  var buildings=new SceneLayer({portalItem:{id:"ca0470dbbddb4db28bad74ed39949e25"},popupEnabled:false,
@@ -142,7 +165,7 @@ require(["esri/Map","esri/views/SceneView","esri/layers/GraphicsLayer","esri/lay
  view=new SceneView({container:"map",map:new Map({ground:{surfaceColor:"#DFF1CB"},layers:[buildings,stLayer,meLayer]}),center:HOME.center,zoom:HOME.zoom,qualityProfile:"low",popupEnabled:false,
   environment:{atmosphereEnabled:false,starsEnabled:false,background:{type:"color",color:[181,212,244,1]}},ui:{components:["attribution"]}});
  view.on("click",function(e){view.hitTest(e,{include:[stLayer]}).then(function(r){var hit=r.results.filter(function(x){return x.graphic&&x.graphic.attributes;})[0];
-  picked=hit?stations.filter(function(s){return s.i==hit.graphic.attributes.i;})[0]||null:null;
+  var was=picked;picked=hit?stations.filter(function(s){return s.i==hit.graphic.attributes.i;})[0]||null:null;if(picked!=was)clearRoute();
   if(picked&&!game)view.goTo({center:[picked.longitude,picked.latitude],zoom:17},{duration:600}).catch(function(){});
   draw();pins();drawMe();});});
  fetch("https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer/resources/styles/root.json").then(function(r){return r.json();})
