@@ -71,13 +71,13 @@ function drawMe(){if(!meLayer)return;meLayer.removeAll();if(!game||!me){placeMe(
  placeMe();}
 // Your icon is drawn on top of the map so buildings can never hide it.
 function placeMe(){var el=document.getElementById("me");if(!game||!me||!view||!Point){el.style.display="none";return;}
- var p=new Point({longitude:me.longitude,latitude:me.latitude,z:0});try{var g=view.groundView.elevationSampler.queryElevation(p);if(g)p=g;}catch(e){}
- var s=view.toScreen(p);if(!s){el.style.display="none";return;}el.src=ME_ICON;el.style.display="block";el.style.left=s.x+"px";el.style.top=s.y+"px";}
+ var s=view.toScreen(new Point({longitude:me.longitude,latitude:me.latitude,z:0}));if(!s){el.style.display="none";return;}
+ el.src=ME_ICON;el.style.display="block";el.style.left=s.x+"px";el.style.top=s.y+"px";}
 // Called every time the phone gives a new position.
 function fix(lat,lon){var now={latitude:lat,longitude:lon};
  if(!lastFix)lastFix=now;else if(dist(lastFix,now)>4){hdg=bearing(lastFix,now);lastFix=now;}
  me=now;game=true;msg="";
- if(view)view.goTo({center:[lon,lat],zoom:19.300,tilt:68,heading:hdg},{duration:700}).catch(function(){});
+ if(view)view.goTo({center:[lon,lat],zoom:18.600,tilt:65,heading:hdg},{duration:700}).catch(function(){});
  draw();pins();drawMe();}
 function stop(text){if(watch!=null)navigator.geolocation.clearWatch(watch);if(demo)clearInterval(demo);watch=null;demo=null;game=false;me=null;lastFix=null;hdg=0;msg=text||"";
  if(view)view.goTo(HOME,{duration:700}).catch(function(){});draw();pins();drawMe();}
