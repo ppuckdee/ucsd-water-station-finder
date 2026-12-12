@@ -28,7 +28,7 @@
 var STATIONS="https://services1.arcgis.com/eGSDp8lpKe5izqVc/arcgis/rest/services/Triton_Refill/FeatureServer/0";
 var REPORTS="https://services1.arcgis.com/eGSDp8lpKe5izqVc/arcgis/rest/services/Triton_Refill_-_Station_Report_Status_Only/FeatureServer/0";
 var FORM="https://survey123.arcgis.com/share/15b8152ea8b94ac083eb1fe96027a0d5?field:station_name=";
-var HOME={center:[-117.2335,32.8790],zoom:14,tilt:0,heading:0};
+var HOME={center:[-117.2325,32.8772],zoom:14.700,tilt:0,heading:0};
 var stations=[],reports={},picked=null,me=null,game=false,watch=null,demo=null,hdg=0,lastFix=null,msg="",view,stLayer,meLayer,Graphic,drawnKey="";
 // Newest report for a station. Older than 30 days counts as no report.
 function status(s){var r=reports[s.station_name];
@@ -63,7 +63,7 @@ function pins(){if(!stLayer)return;var t=target(),key=(t?t.i:-1)+"|"+JSON.string
 // You (navy circle with a yellow arrow) and the dotted line to the station.
 var ME_ICON="data:image/svg+xml;base64,"+btoa('<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"><circle cx="24" cy="24" r="20" fill="#182B49" stroke="#fff" stroke-width="4"/><path d="M24 11l9 20-9-5-9 5z" fill="#FFCD00"/></svg>');
 function drawMe(){if(!meLayer)return;meLayer.removeAll();if(!game||!me)return;var t=target();
- if(t)meLayer.add(new Graphic({geometry:{type:"polyline",paths:[[[me.longitude,me.latitude],[t.longitude,t.latitude]]]},symbol:{type:"simple-line",color:"#185FA5",width:4,style:"short-dot"}}));
+ if(t)meLayer.add(new Graphic({geometry:{type:"polyline",paths:[[[me.longitude,me.latitude],[t.longitude,t.latitude]]]},symbol:{type:"line-3d",symbolLayers:[{type:"line",size:5,material:{color:"#FFCD00"},cap:"round",pattern:{type:"style",style:"dash"}}]}}));
  meLayer.add(new Graphic({geometry:{type:"point",longitude:me.longitude,latitude:me.latitude},symbol:{type:"point-3d",symbolLayers:[{type:"icon",resource:{href:ME_ICON},size:38}]}}));}
 // Called every time the phone gives a new position.
 function fix(lat,lon){var now={latitude:lat,longitude:lon};
