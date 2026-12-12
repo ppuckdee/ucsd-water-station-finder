@@ -62,14 +62,14 @@ function draw(){var t=target(),h,walk="";
   +(msg?'<div class="hint">'+esc(msg)+'</div>':'')
   +(game||watch!=null?'':'<div class="btns"><button class="btn p go">Find nearest</button><button class="btn o dm">Watch demo</button></div><div class="tip">Or tap any dot on the map</div>');
  else{var s=status(t),d=me?dist(me,t):null;
-  h='<div class="lab"><span>'+(picked?"Selected station":(demo?"Demo walk · nearest water station":"Nearest water station"))+'</span>'+(picked?'<button class="x">Close</button>':(game?'<button class="q">'+(demo?"Stop demo":"Exit")+'</button>':''))+'</div>'
+  h='<div class="lab"><span>'+(demo?"Demo walk · directions":(picked?"Selected station":"Nearest water station"))+'</span>'+(demo?'<button class="q">Stop demo</button>':(picked?'<button class="x">Close</button>':(game?'<button class="q">Exit</button>':'')))+'</div>'
   +'<div class="r1"><div class="nm">'+esc(t.station_name)+'</div><span class="pill '+s.cls+'">'+s.word+'</span></div>'
   +'<div class="ds">'+esc(t.description||"")+(s.word!="No reports"?" · Reported "+new Date(reports[t.station_name].t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")+'</div>'
   +(SV_EMBED&&picked&&!routeOn&&t.streetview_url?'<iframe class="sv" title="Street view of this station" loading="lazy" allowfullscreen src="'+esc(t.streetview_url)+'"></iframe>':'')
   +'<div class="btns"><button class="btn p dir"><span id="dst"></span></button>'
   +(SV_EMBED&&picked&&!routeOn&&t.streetview_url?'':'<a class="btn o" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+t.latitude+','+t.longitude+'">Street view</a>')
   +'<a class="btn o" target="_blank" rel="noopener" href="'+FORM+encodeURIComponent(t.station_name)+'">Report</a></div>';}
- if(t){var dd=me?dist(me,t):null;walk=routeBusy?"Finding route...":(routeErr?"No route · Try again":(routeInfo&&routeFor==t.i?routeInfo:(dd==null?"Directions":(dd<20?"You are here":far(dd)+" · Walk there"))));}
+ if(t){var dd=me?dist(me,t):null;walk=routeBusy?"Finding route...":(routeErr?"No route · Try again":(dd!=null&&dd<35?"You are here":(routeInfo&&routeFor==t.i?routeInfo:(dd==null?"Directions":far(dd)+" · Walk there"))));}
  // Only rebuild the card when it really changed, so buttons stay tappable while you walk.
  var c=document.getElementById("card"),ds=document.getElementById("dst");
  if(h==cardKey){if(ds)ds.textContent=walk;document.getElementById("loc").className=game?"on":"";return;}
@@ -92,7 +92,7 @@ function startRoute(){var t=target();if(!t)return;if(picked!=t||routeErr){clearR
 function solveRoute(){var t=picked;if(!t||!me||routeBusy||!routeLib)return;
  // Ask again only after you have moved 60 m, to keep the number of requests low.
  // There is also a limit of 60 requests per visit, so a long demo cannot run up the bill.
- if(routeFor==t.i&&routeFrom&&(dist(routeFrom,me)<60||routeCount>=60))return;routeCount++;
+ if(routeFor==t.i&&routeFrom&&(demo||dist(routeFrom,me)<60||routeCount>=60))return;routeCount++;
  var from={latitude:me.latitude,longitude:me.longitude};routeBusy=true;routeErr=false;draw();
  function pt(p){return new Graphic({geometry:{type:"point",longitude:p.longitude,latitude:p.latitude}});}
  (walkMode?Promise.resolve(walkMode):routeLib.networkService.fetchServiceDescription(ROUTE,ROUTE_KEY).then(function(d){
@@ -123,11 +123,20 @@ function fix(lat,lon){var now={latitude:lat,longitude:lon};
  me=now;game=true;msg="";if(routeOn)solveRoute();
  if(view)view.goTo({center:[lon,lat],zoom:18.600,tilt:65,heading:hdg},{duration:700}).catch(function(){});
  draw();pins();drawMe();}
-function stop(text){if(watch!=null)navigator.geolocation.clearWatch(watch);if(demo)clearInterval(demo);clearRoute();watch=null;demo=null;game=false;me=null;lastFix=null;hdg=0;msg=text||"";
+function stop(text){if(watch!=null)navigator.geolocation.clearWatch(watch);if(demo){clearInterval(demo);picked=null;}clearRoute();watch=null;demo=null;game=false;me=null;lastFix=null;hdg=0;msg=text||"";
  if(view)view.goTo(HOME,{duration:700}).catch(function(){});draw();pins();drawMe();}
 // Practice walk for testing away from campus: add ?demo=1 to the link.
 var WALK=[[32.8811,-117.2376],[32.8797,-117.2370],[32.8788,-117.2359],[32.8776,-117.2352],[32.8771,-117.2338],[32.8785,-117.2327],[32.8801,-117.2340],[32.8811,-117.2376]];
-function startDemo(){var seg=0,t=0;demo=setInterval(function(){var a=WALK[seg],b=WALK[seg+1];fix(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);t+=0.060;if(t>=1){t=0;seg=(seg+1)%(WALK.length-1);}},700);}
+// The demo picks a station a few minutes away, asks for one walking route, then walks along it.
+function startDemo(){var a={latitude:WALK[0][0],longitude:WALK[0][1]},best=null,bd=1e9,seg=0,t=0,d=0;
+ stations.forEach(function(s){if(!status(s).ok)return;var x=dist(a,s);if(x>350&&x<bd){bd=x;best=s;}});
+ demo=setInterval(function(){var p=routeG&&best&&routeFor==best.i?routeG.paths[0]:null;
+  if(p){d+=9;var left=d;for(var i=0;i<p.length-1;i++){var A={longitude:p[i][0],latitude:p[i][1]},B={longitude:p[i+1][0],latitude:p[i+1][1]},L=dist(A,B);
+    if(left<=L){var f=L?left/L:0;fix(A.latitude+(B.latitude-A.latitude)*f,A.longitude+(B.longitude-A.longitude)*f);return;}left-=L;}
+   fix(p[p.length-1][1],p[p.length-1][0]);return;}
+  if(best&&!routeErr){fix(a.latitude,a.longitude);return;}
+  var u=WALK[seg],v=WALK[seg+1];fix(u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t);t+=0.060;if(t>=1){t=0;seg=(seg+1)%(WALK.length-1);}},700);
+ fix(a.latitude,a.longitude);if(best){picked=best;routeOn=true;solveRoute();draw();pins();}}
 document.getElementById("loc").onclick=function(){if(game||watch!=null||demo){stop();return;}
  if(/[?&]demo=1/.test(location.search)){startDemo();return;}
  if(!navigator.geolocation){msg="This browser cannot share your location. Tap a station on the map instead.";draw();return;}
