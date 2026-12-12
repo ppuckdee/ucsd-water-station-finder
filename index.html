@@ -34,8 +34,8 @@ button.btn{font-family:inherit;cursor:pointer;border:0}button.btn.o{border:1px s
 var STATIONS="https://services1.arcgis.com/eGSDp8lpKe5izqVc/arcgis/rest/services/Triton_Refill/FeatureServer/0";
 var REPORTS="https://services1.arcgis.com/eGSDp8lpKe5izqVc/arcgis/rest/services/Triton_Refill_-_Station_Report_Status_Only/FeatureServer/0";
 var FORM="https://survey123.arcgis.com/share/15b8152ea8b94ac083eb1fe96027a0d5?field:station_name=";
-// Street view inside the card needs the Google key to allow this website. Until then a button opens it in Google Maps.
-var SV_EMBED=false;
+// Street view inside the card. The Google key must allow this website. Set to false to show a button instead.
+var SV_EMBED=true;
 var HOME={center:[-117.2325,32.8772],zoom:14.700,tilt:0,heading:0};
 var stations=[],reports={},picked=null,me=null,Point=null,game=false,watch=null,demo=null,hdg=0,lastFix=null,msg="",view,stLayer,meLayer,Graphic,drawnKey="";
 // Newest report for a station. Older than 30 days counts as no report.
@@ -64,7 +64,7 @@ function draw(){var t=target(),h,walk="";
   +'<div class="ds">'+esc(t.description||"")+(s.word!="No reports"?" · Reported "+new Date(reports[t.station_name].t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")+'</div>'
   +(SV_EMBED&&picked&&t.streetview_url?'<iframe class="sv" title="Street view of this station" loading="lazy" allowfullscreen src="'+esc(t.streetview_url)+'"></iframe>':'')
   +'<div class="btns"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+t.latitude+','+t.longitude+'"><span id="dst"></span></a>'
-  +'<a class="btn o" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+t.latitude+','+t.longitude+'">Street view</a>'
+  +(SV_EMBED&&picked&&t.streetview_url?'':'<a class="btn o" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+t.latitude+','+t.longitude+'">Street view</a>')
   +'<a class="btn o" target="_blank" rel="noopener" href="'+FORM+encodeURIComponent(t.station_name)+'">Report</a></div>';}
  if(t){var dd=me?dist(me,t):null;walk=dd==null?"Directions":(dd<20?"You are here":far(dd)+" · Walk there");}
  // Only rebuild the card when it really changed, so buttons stay tappable while you walk.
