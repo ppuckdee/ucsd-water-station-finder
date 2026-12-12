@@ -20,6 +20,7 @@
 button.btn{font-family:inherit;cursor:pointer;border:0}button.btn.o{border:1px solid #B3B3B3;background:#fff}
 .hero{display:flex;align-items:center;gap:12px;margin-bottom:12px}.drop{width:44px;height:44px;border-radius:14px;background:#185FA5;display:flex;align-items:center;justify-content:center;flex:none}
 .tip{font-size:12px;color:#5E5E5E;text-align:center;margin-top:9px}
+.sv{width:100%;height:160px;border:0;border-radius:12px;margin-bottom:10px;display:block;background:#EFEFEF}
 .hint{margin-bottom:10px;font-size:15px;line-height:1.35;margin-top:2px}
 </style></head><body>
 <div id="map"></div>
@@ -59,6 +60,7 @@ function draw(){var t=target(),h,walk="";
   h='<div class="lab"><span>'+(picked?"Selected station":(demo?"Demo walk · nearest water station":"Nearest water station"))+'</span>'+(picked?'<button class="x">Close</button>':(game?'<button class="q">'+(demo?"Stop demo":"Exit")+'</button>':''))+'</div>'
   +'<div class="r1"><div class="nm">'+esc(t.station_name)+'</div><span class="pill '+s.cls+'">'+s.word+'</span></div>'
   +'<div class="ds">'+esc(t.description||"")+(s.word!="No reports"?" · Reported "+new Date(reports[t.station_name].t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")+'</div>'
+  +(picked&&t.streetview_url?'<iframe class="sv" title="Street view of this station" loading="lazy" allowfullscreen src="'+esc(t.streetview_url)+'"></iframe>':'')
   +'<div class="btns"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+t.latitude+','+t.longitude+'"><span id="dst"></span></a>'
   +'<a class="btn o" target="_blank" rel="noopener" href="'+FORM+encodeURIComponent(t.station_name)+'">Report status</a></div>';}
  if(t){var dd=me?dist(me,t):null;walk=dd==null?"Directions":(dd<20?"You are here":far(dd)+" · Walk there");}
@@ -100,7 +102,7 @@ document.getElementById("loc").onclick=function(){if(game||watch!=null||demo){st
  if(!navigator.geolocation){msg="This browser cannot share your location. Tap a station on the map instead.";draw();return;}
  msg="Finding you...";draw();
  watch=navigator.geolocation.watchPosition(function(p){fix(p.coords.latitude,p.coords.longitude);},function(){stop("Location is off. Tap a station on the map instead.");},{enableHighAccuracy:true,maximumAge:2000,timeout:15000});};
-function loadStations(){fetch(STATIONS+"/query?where=1%3D1&outFields=station_name,description,latitude,longitude&returnGeometry=false&f=json").then(function(r){return r.json();}).then(function(d){
+function loadStations(){fetch(STATIONS+"/query?where=1%3D1&outFields=station_name,description,latitude,longitude,streetview_url&returnGeometry=false&f=json").then(function(r){return r.json();}).then(function(d){
  stations=(d.features||[]).map(function(f,i){var a=f.attributes;a.i=i;return a;}).filter(function(a){return a.latitude&&a.longitude;});draw();pins();});}
 function loadReports(){fetch(REPORTS+"/query?where=1%3D1&outFields=station_name,what_is_the_station_status,CreationDate&orderByFields=CreationDate+DESC&resultRecordCount=500&returnGeometry=false&f=json&_="+Date.now()).then(function(r){return r.json();}).then(function(d){
  var m={};(d.features||[]).forEach(function(f){var a=f.attributes,n=String(a.station_name||"").trim();if(n&&!m[n])m[n]={word:String(a.what_is_the_station_status||"").split(" = ")[0],t:a.CreationDate};});
