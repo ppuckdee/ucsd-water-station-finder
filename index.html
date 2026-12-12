@@ -38,7 +38,7 @@ var FORM="https://survey123.arcgis.com/share/15b8152ea8b94ac083eb1fe96027a0d5?fi
 var SV_EMBED=true;
 // Walking routes come from ArcGIS routing. This key only works on this website and only for routing.
 var ROUTE="https://route-api.arcgis.com/arcgis/rest/services/World/Route/NAServer/Route_World",ROUTE_KEY="AAPTa9mIy5HdDUUCWxDswms45fQ..DSlMhx4u4jg80J3arrbXDOqyPT7sb7VLsASsO9Gw4LtfpfCIXOXcubmzF7m7cs1YDuqf2dUH0TS83PowvRPpJt_M0X7cwB2xrtkBZQ9cQNeOZczlc7OHEk8SlIOTuvE2YNkL0s8f9xg8YcgnRuNwVySjdlIWeqZKcuCshs01B45fqIqT5ORGu2dR3xuL_QuZ0C1Gc2PvPOwp2HAfd_Jp46VvxyQET1qu0pNzAGqnTnZfPSoWRijNHdjxdYSFCbpnAT1_7HZZFN7l";
-var routeCount=0,routeLib=null,walkMode=null,routeOn=false,routeBusy=false,routeErr=false,routeG=null,routeInfo="",routeFor=-1,routeFrom=null;
+var svOpen=false,routeCount=0,routeLib=null,walkMode=null,routeOn=false,routeBusy=false,routeErr=false,routeG=null,routeInfo="",routeFor=-1,routeFrom=null;
 var HOME={center:[-117.2325,32.8772],zoom:14.700,tilt:0,heading:0};
 var stations=[],reports={},picked=null,me=null,Point=null,game=false,watch=null,demo=null,hdg=0,lastFix=null,msg="",view,stLayer,meLayer,Graphic,drawnKey="";
 // Newest report for a station. Older than 30 days counts as no report.
@@ -65,15 +65,16 @@ function draw(){var t=target(),h,walk="";
   h='<div class="lab"><span>'+(demo?"Demo walk · directions":(picked?"Selected station":"Nearest water station"))+'</span>'+(demo?'<button class="q">Stop demo</button>':(picked?'<button class="x">Close</button>':(game?'<button class="q">Exit</button>':'')))+'</div>'
   +'<div class="r1"><div class="nm">'+esc(t.station_name)+'</div><span class="pill '+s.cls+'">'+s.word+'</span></div>'
   +'<div class="ds">'+esc(t.description||"")+(s.word!="No reports"?" · Reported "+new Date(reports[t.station_name].t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")+'</div>'
-  +(SV_EMBED&&picked&&!routeOn&&t.streetview_url?'<iframe class="sv" title="Street view of this station" loading="lazy" allowfullscreen src="'+esc(t.streetview_url)+'"></iframe>':'')
+  +(SV_EMBED&&t.streetview_url&&(svOpen||(picked&&!routeOn))?'<iframe class="sv" title="Street view of this station" loading="lazy" allowfullscreen src="'+esc(t.streetview_url)+'"></iframe>':'')
   +'<div class="btns"><button class="btn p dir"><span id="dst"></span></button>'
-  +(SV_EMBED&&picked&&!routeOn&&t.streetview_url?'':'<a class="btn o" target="_blank" rel="noopener" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint='+t.latitude+','+t.longitude+'">Street view</a>')
+  +(!SV_EMBED||!t.streetview_url||(picked&&!routeOn)?'':'<button class="btn o svb">'+(svOpen?"Hide view":"Street view")+'</button>')
   +'<a class="btn o" target="_blank" rel="noopener" href="'+FORM+encodeURIComponent(t.station_name)+'">Report</a></div>';}
  if(t){var dd=me?dist(me,t):null;walk=routeBusy?"Finding route...":(routeErr?"No route · Try again":(dd!=null&&dd<35?"You are here":(routeInfo&&routeFor==t.i?routeInfo:(dd==null?"Directions":far(dd)+" · Walk there"))));}
  // Only rebuild the card when it really changed, so buttons stay tappable while you walk.
  var c=document.getElementById("card"),ds=document.getElementById("dst");
  if(h==cardKey){if(ds)ds.textContent=walk;document.getElementById("loc").className=game?"on":"";return;}
  cardKey=h;c.innerHTML=h;ds=document.getElementById("dst");if(ds)ds.textContent=walk;var x=c.querySelector(".x");if(x)x.onclick=function(){picked=null;clearRoute();draw();pins();drawMe();};
+ var svb=c.querySelector(".svb");if(svb)svb.onclick=function(){svOpen=!svOpen;draw();};
  var dir=c.querySelector(".dir");if(dir)dir.onclick=startRoute;
  var q=c.querySelector(".q");if(q)q.onclick=function(){stop();};
  var go=c.querySelector(".go");if(go)go.onclick=function(){document.getElementById("loc").onclick();};
@@ -85,7 +86,7 @@ function dot(color,big,tick){var k=color+big+tick;if(DOTS[k])return DOTS[k];
  var svg='<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><circle cx="32" cy="32" r="'+(big?25:27)+'" fill="'+color+'" stroke="'+(big?"#FFCD00":"#ffffff")+'" stroke-width="'+(big?9:6)+'"/>'+(tick?'<path d="M20 33l8 8 16-17" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>':'')+'</svg>';
  return DOTS[k]="data:image/svg+xml;base64,"+btoa(svg);}
 // Directions: ask ArcGIS for a walking route from you to the station, then draw it on the map.
-function clearRoute(){routeOn=false;routeBusy=false;routeErr=false;routeG=null;routeInfo="";routeFor=-1;routeFrom=null;}
+function clearRoute(){svOpen=false;routeOn=false;routeBusy=false;routeErr=false;routeG=null;routeInfo="";routeFor=-1;routeFrom=null;}
 function startRoute(){var t=target();if(!t)return;if(picked!=t||routeErr){clearRoute();}picked=t;routeOn=true;
  if(me)solveRoute();else if(!game&&watch==null&&!demo)document.getElementById("loc").onclick();
  draw();pins();}
