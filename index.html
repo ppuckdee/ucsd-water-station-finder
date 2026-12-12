@@ -17,7 +17,10 @@
 .btns{display:flex;gap:8px}.btn{flex:1;text-align:center;text-decoration:none;font-weight:600;font-size:14px;border-radius:12px;padding:12px 4px}
 .p{background:#182B49;color:#fff}.o{border:1px solid #B3B3B3;color:#182B49}
 .q{border:1px solid #182B49;background:#fff;color:#182B49;font-weight:600;font-size:12px;border-radius:999px;padding:4px 10px;cursor:pointer;font-family:inherit}
-.hint{font-size:15px;line-height:1.35;margin-top:2px}
+button.btn{font-family:inherit;cursor:pointer;border:0}button.btn.o{border:1px solid #B3B3B3;background:#fff}
+.hero{display:flex;align-items:center;gap:12px;margin-bottom:12px}.drop{width:44px;height:44px;border-radius:14px;background:#185FA5;display:flex;align-items:center;justify-content:center;flex:none}
+.tip{font-size:12px;color:#5E5E5E;text-align:center;margin-top:9px}
+.hint{margin-bottom:10px;font-size:15px;line-height:1.35;margin-top:2px}
 </style></head><body>
 <div id="map"></div>
 <img id="me" alt="" style="position:fixed;width:42px;height:42px;margin:-21px 0 0 -21px;display:none;pointer-events:none">
@@ -49,7 +52,9 @@ function target(){return picked||(game&&me?nearest():null);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]});}
 var cardKey="";
 function draw(){var t=target(),h,walk="";
- if(!t)h='<div class="lab"><span>'+stations.length+' water stations on campus</span></div><div class="hint">'+esc(msg||"Tap a station, or tap the location button to find the nearest one.")+'</div>'+(game||watch!=null?'':'<div class="btns" style="margin-top:10px"><button class="btn o dm" style="background:#fff;cursor:pointer;font-family:inherit">Watch a demo walk</button></div>');
+ if(!t)h='<div class="hero"><div class="drop"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2.5c4 5 6.5 8.300 6.500 11.500a6.500 6.500 0 0 1-13 0c0-3.200 2.500-6.500 6.500-11.500z"/></svg></div><div><div class="nm">Find water near you</div><div class="ds" style="margin:0">'+stations.length+' refill stations on campus</div></div></div>'
+  +(msg?'<div class="hint">'+esc(msg)+'</div>':'')
+  +(game||watch!=null?'':'<div class="btns"><button class="btn p go">Find nearest</button><button class="btn o dm">Watch demo</button></div><div class="tip">Or tap any dot on the map</div>');
  else{var s=status(t),d=me?dist(me,t):null;
   h='<div class="lab"><span>'+(picked?"Selected station":(demo?"Demo walk · nearest water station":"Nearest water station"))+'</span>'+(picked?'<button class="x">Close</button>':(game?'<button class="q">'+(demo?"Stop demo":"Exit")+'</button>':''))+'</div>'
   +'<div class="r1"><div class="nm">'+esc(t.station_name)+'</div><span class="pill '+s.cls+'">'+s.word+'</span></div>'
@@ -62,6 +67,7 @@ function draw(){var t=target(),h,walk="";
  if(h==cardKey){if(ds)ds.textContent=walk;document.getElementById("loc").className=game?"on":"";return;}
  cardKey=h;c.innerHTML=h;ds=document.getElementById("dst");if(ds)ds.textContent=walk;var x=c.querySelector(".x");if(x)x.onclick=function(){picked=null;draw();pins();};
  var q=c.querySelector(".q");if(q)q.onclick=function(){stop();};
+ var go=c.querySelector(".go");if(go)go.onclick=function(){document.getElementById("loc").onclick();};
  var dm=c.querySelector(".dm");if(dm)dm.onclick=function(){if(!demo&&watch==null)startDemo();};
  document.getElementById("loc").className=game?"on":"";}
 // Station dots. Only redrawn when something changed.
@@ -102,17 +108,35 @@ function loadReports(){fetch(REPORTS+"/query?where=1%3D1&outFields=station_name,
 draw();loadStations();loadReports();setInterval(loadReports,15000);
 // Check again the moment you come back from the report form.
 document.addEventListener("visibilitychange",function(){if(!document.hidden)loadReports();});window.addEventListener("focus",loadReports);
-require(["esri/Map","esri/views/SceneView","esri/layers/GraphicsLayer","esri/layers/SceneLayer","esri/Graphic","esri/geometry/Point"],function(Map,SceneView,GraphicsLayer,SceneLayer,G,P){
+// Repaints Esri's street map in game colours: green ground, white roads, blue water, fewer labels.
+function gameStyle(st){var B="https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer";
+ st.sprite=B+"/resources/sprites/sprite";st.glyphs=B+"/resources/fonts/{fontstack}/{range}.pbf";st.sources.esri.url=B;
+ var out=[{id:"bg",type:"background",paint:{"background-color":"#BFE3A0"}}];
+ st.layers.forEach(function(l){var id=String(l.id),g=id.split("/")[0];
+  if(l.type=="fill"){var c="#CBE9AD";if(/^Building/.test(g))return;
+   if(/Water area|Marine|Bathymetry/.test(g))c="#8CC8F2";else if(/forest|park|Golf|Openspace|Vegetation|Cemetery|Zoo/i.test(g))c="#A3D67C";
+   else if(g=="Beach")c="#F6E7B0";else if(/Pedestrian|Transportation|Airport|Port|Freight/.test(g))c="#E6EFCB";else if(g=="Land")c="#BFE3A0";
+   l.paint={"fill-color":c};out.push(l);return;}
+  if(l.type=="line"){var p=l.paint||{};delete p["line-dasharray"];delete p["line-pattern"];
+   if(/^Road/.test(g))p["line-color"]=/casing/.test(id)?"#A9CF86":"#FFFFFF";else if(g=="Trail or path")p["line-color"]="#FFF4C7";
+   else if(g=="Railroad")p["line-color"]="#B9C9A0";else if(/Water line|Coastline/.test(g))p["line-color"]="#8CC8F2";else return;
+   l.paint=p;out.push(l);return;}
+  if(l.type=="symbol"){if(!/^(Road|Education|Landmark|Building|Park or farming|Neighborhood)$/.test(g)||/arrow|shield/i.test(id))return;
+   l.paint=l.paint||{};l.paint["text-color"]="#182B49";l.paint["text-halo-color"]="#FFFFFF";l.paint["text-halo-width"]=1.500;out.push(l);}});
+ st.layers=out;return st;}
+require(["esri/Map","esri/views/SceneView","esri/layers/GraphicsLayer","esri/layers/SceneLayer","esri/Graphic","esri/geometry/Point","esri/Basemap","esri/layers/VectorTileLayer"],function(Map,SceneView,GraphicsLayer,SceneLayer,G,P,Basemap,VectorTileLayer){
  Graphic=G;Point=P;stLayer=new GraphicsLayer({elevationInfo:{mode:"relative-to-scene"}});meLayer=new GraphicsLayer({elevationInfo:{mode:"relative-to-scene"}});
  // Real building shapes from OpenStreetMap, drawn in 3D.
  var buildings=new SceneLayer({portalItem:{id:"ca0470dbbddb4db28bad74ed39949e25"},popupEnabled:false,
   renderer:{type:"simple",symbol:{type:"mesh-3d",symbolLayers:[{type:"fill",material:{color:"#FAEEDA",colorMixMode:"replace"},edges:{type:"solid",color:[186,117,23,0.500],size:0.700}}]}}});
- view=new SceneView({container:"map",map:new Map({basemap:"topo-vector",layers:[buildings,stLayer,meLayer]}),center:HOME.center,zoom:HOME.zoom,qualityProfile:"low",popupEnabled:false,
+ view=new SceneView({container:"map",map:new Map({ground:{surfaceColor:"#BFE3A0"},layers:[buildings,stLayer,meLayer]}),center:HOME.center,zoom:HOME.zoom,qualityProfile:"low",popupEnabled:false,
   environment:{atmosphereEnabled:false,starsEnabled:false,background:{type:"color",color:[181,212,244,1]}},ui:{components:["attribution"]}});
  view.on("click",function(e){view.hitTest(e,{include:[stLayer]}).then(function(r){var hit=r.results.filter(function(x){return x.graphic&&x.graphic.attributes;})[0];
   picked=hit?stations.filter(function(s){return s.i==hit.graphic.attributes.i;})[0]||null:null;
   if(picked&&!game)view.goTo({center:[picked.longitude,picked.latitude],zoom:17},{duration:600}).catch(function(){});
   draw();pins();drawMe();});});
+ fetch("https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer/resources/styles/root.json").then(function(r){return r.json();})
+  .then(function(st){view.map.basemap=new Basemap({baseLayers:[new VectorTileLayer({style:gameStyle(st)})]});}).catch(function(){view.map.basemap="topo-vector";});
  view.watch("camera",placeMe);
  pins();});
 </script></body></html>
