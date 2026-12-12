@@ -38,7 +38,7 @@ var FORM="https://survey123.arcgis.com/share/15b8152ea8b94ac083eb1fe96027a0d5?fi
 var SV_EMBED=true;
 // Walking routes come from ArcGIS routing. This key only works on this website and only for routing.
 var ROUTE="https://route-api.arcgis.com/arcgis/rest/services/World/Route/NAServer/Route_World",ROUTE_KEY="AAPTa9mIy5HdDUUCWxDswms45fQ..DSlMhx4u4jg80J3arrbXDOqyPT7sb7VLsASsO9Gw4LtfpfCIXOXcubmzF7m7cs1YDuqf2dUH0TS83PowvRPpJt_M0X7cwB2xrtkBZQ9cQNeOZczlc7OHEk8SlIOTuvE2YNkL0s8f9xg8YcgnRuNwVySjdlIWeqZKcuCshs01B45fqIqT5ORGu2dR3xuL_QuZ0C1Gc2PvPOwp2HAfd_Jp46VvxyQET1qu0pNzAGqnTnZfPSoWRijNHdjxdYSFCbpnAT1_7HZZFN7l";
-var svOpen=false,routeCount=0,routeLib=null,walkMode=null,routeOn=false,routeBusy=false,routeErr=false,routeG=null,routeInfo="",routeFor=-1,routeFrom=null;
+var demoPhase=1,svOpen=false,routeCount=0,routeLib=null,walkMode=null,routeOn=false,routeBusy=false,routeErr=false,routeG=null,routeInfo="",routeFor=-1,routeFrom=null;
 var HOME={center:[-117.2325,32.8772],zoom:14.700,tilt:0,heading:0};
 var stations=[],reports={},picked=null,me=null,Point=null,game=false,watch=null,demo=null,hdg=0,lastFix=null,msg="",view,stLayer,meLayer,Graphic,drawnKey="";
 // Newest report for a station. Older than 30 days counts as no report.
@@ -62,7 +62,7 @@ function draw(){var t=target(),h,walk="";
   +(msg?'<div class="hint">'+esc(msg)+'</div>':'')
   +(game||watch!=null?'':'<div class="btns"><button class="btn p go">Find nearest</button><button class="btn o dm">Watch demo</button></div><div class="tip">Or tap any dot on the map</div>');
  else{var s=status(t),d=me?dist(me,t):null;
-  h='<div class="lab"><span>'+(demo?"Demo walk · directions":(picked?"Selected station":"Nearest water station"))+'</span>'+(demo?'<button class="q">Stop demo</button>':(picked?'<button class="x">Close</button>':(game?'<button class="q">Exit</button>':'')))+'</div>'
+  h='<div class="lab"><span>'+(demo?(demoPhase==2?"Demo · directions":"Demo · find nearest"):(picked?"Selected station":"Nearest water station"))+'</span>'+(demo?'<button class="q">Stop demo</button>':(picked?'<button class="x">Close</button>':(game?'<button class="q">Exit</button>':'')))+'</div>'
   +'<div class="r1"><div class="nm">'+esc(t.station_name)+'</div><span class="pill '+s.cls+'">'+s.word+'</span></div>'
   +'<div class="ds">'+esc(t.description||"")+(s.word!="No reports"?" · Reported "+new Date(reports[t.station_name].t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")+'</div>'
   +(SV_EMBED&&t.streetview_url&&(svOpen||(picked&&!routeOn))?'<iframe class="sv" title="Street view of this station" loading="lazy" allowfullscreen src="'+esc(t.streetview_url)+'"></iframe>':'')
@@ -128,16 +128,19 @@ function stop(text){if(watch!=null)navigator.geolocation.clearWatch(watch);if(de
  if(view)view.goTo(HOME,{duration:700}).catch(function(){});draw();pins();drawMe();}
 // Practice walk for testing away from campus: add ?demo=1 to the link.
 var WALK=[[32.8811,-117.2376],[32.8797,-117.2370],[32.8788,-117.2359],[32.8776,-117.2352],[32.8771,-117.2338],[32.8785,-117.2327],[32.8801,-117.2340],[32.8811,-117.2376]];
-// The demo picks a station a few minutes away, asks for one walking route, then walks along it.
-function startDemo(){var a={latitude:WALK[0][0],longitude:WALK[0][1]},best=null,bd=1e9,seg=0,t=0,d=0;
- stations.forEach(function(s){if(!status(s).ok)return;var x=dist(a,s);if(x>350&&x<bd){bd=x;best=s;}});
- demo=setInterval(function(){var p=routeG&&best&&routeFor==best.i?routeG.paths[0]:null;
-  if(p){d+=9;var left=d;for(var i=0;i<p.length-1;i++){var A={longitude:p[i][0],latitude:p[i][1]},B={longitude:p[i+1][0],latitude:p[i+1][1]},L=dist(A,B);
-    if(left<=L){var f=L?left/L:0;fix(A.latitude+(B.latitude-A.latitude)*f,A.longitude+(B.longitude-A.longitude)*f);return;}left-=L;}
-   fix(p[p.length-1][1],p[p.length-1][0]);return;}
-  if(best&&!routeErr){fix(a.latitude,a.longitude);return;}
-  var u=WALK[seg],v=WALK[seg+1];fix(u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t);t+=0.060;if(t>=1){t=0;seg=(seg+1)%(WALK.length-1);}},700);
- fix(a.latitude,a.longitude);if(best){picked=best;routeOn=true;solveRoute();draw();pins();}}
+// The demo has two parts. Part 1: wander and watch the nearest station update. Part 2: get one walking route and follow it.
+function startDemo(){var seg=0,t=0,d=0,ticks=0,best=null;demoPhase=1;
+ demo=setInterval(function(){ticks++;
+  if(demoPhase==1){var u=WALK[seg],v=WALK[seg+1];fix(u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t);t+=0.060;if(t>=1){t=0;seg=(seg+1)%(WALK.length-1);}
+   if(ticks>=22&&routeCount<60){var bd=1e9;stations.forEach(function(s){if(!status(s).ok)return;var x=dist(me,s);if(x>350&&x<bd){bd=x;best=s;}});
+    if(best){demoPhase=2;picked=best;routeOn=true;solveRoute();draw();pins();}}
+   return;}
+  if(routeErr){demoPhase=1;ticks=-100000;picked=null;clearRoute();draw();pins();return;}
+  var p=routeG&&routeFor==best.i?routeG.paths[0]:null;if(!p)return;
+  d+=9;var left=d;for(var i=0;i<p.length-1;i++){var A={longitude:p[i][0],latitude:p[i][1]},B={longitude:p[i+1][0],latitude:p[i+1][1]},L=dist(A,B);
+   if(left<=L){var f=L?left/L:0;fix(A.latitude+(B.latitude-A.latitude)*f,A.longitude+(B.longitude-A.longitude)*f);return;}left-=L;}
+  fix(p[p.length-1][1],p[p.length-1][0]);},700);
+ fix(WALK[0][0],WALK[0][1]);}
 document.getElementById("loc").onclick=function(){if(game||watch!=null||demo){stop();return;}
  if(/[?&]demo=1/.test(location.search)){startDemo();return;}
  if(!navigator.geolocation){msg="This browser cannot share your location. Tap a station on the map instead.";draw();return;}
