@@ -4,8 +4,8 @@
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#182B49;background:#B5D4F4}
 #map{position:fixed;left:0;top:0;right:0;bottom:0}
-.top{position:fixed;left:12px;top:12px;background:#fff;border-radius:14px;padding:9px 13px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
-#loc{position:fixed;right:12px;top:12px;width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#182B49;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.top{position:fixed;left:12px;top:calc(12px + env(safe-area-inset-top));background:#fff;border-radius:14px;padding:9px 13px;display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+#loc{position:fixed;right:12px;top:calc(12px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:#182B49;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.18)}
 #loc.on{background:#182B49;color:#FFCD00}
 #card{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;background:#fff;border-radius:16px;padding:14px;box-shadow:0 1px 6px rgba(0,0,0,.2)}
 .lab{font-size:12px;color:#5E5E5E;display:flex;justify-content:space-between;align-items:center}
@@ -47,15 +47,20 @@ function nearest(){var best=null,bd=1e12;stations.forEach(function(s){if(!status
 // The station the card is about: the one you tapped, or the nearest one in game view.
 function target(){return picked||(game&&me?nearest():null);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(m){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]});}
-function draw(){var t=target(),h;
+var cardKey="";
+function draw(){var t=target(),h,walk="";
  if(!t)h='<div class="lab"><span>'+stations.length+' water stations on campus</span></div><div class="hint">'+esc(msg||"Tap a station, or tap the location button to find the nearest one.")+'</div>'+(game||watch!=null?'':'<div class="btns" style="margin-top:10px"><button class="btn o dm" style="background:#fff;cursor:pointer;font-family:inherit">Watch a demo walk</button></div>');
  else{var s=status(t),d=me?dist(me,t):null;
   h='<div class="lab"><span>'+(picked?"Selected station":(demo?"Demo walk · nearest water station":"Nearest water station"))+'</span>'+(picked?'<button class="x">Close</button>':(game?'<button class="q">'+(demo?"Stop demo":"Exit")+'</button>':''))+'</div>'
   +'<div class="r1"><div class="nm">'+esc(t.station_name)+'</div><span class="pill '+s.cls+'">'+s.word+'</span></div>'
   +'<div class="ds">'+esc(t.description||"")+(s.word!="No reports"?" · Reported "+new Date(reports[t.station_name].t).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}):"")+'</div>'
-  +'<div class="btns"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+t.latitude+','+t.longitude+'">'+(d==null?"Directions":(d<20?"You are here":far(d)+" · Walk there"))+'</a>'
+  +'<div class="btns"><a class="btn p" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&travelmode=walking&destination='+t.latitude+','+t.longitude+'"><span id="dst"></span></a>'
   +'<a class="btn o" target="_blank" rel="noopener" href="'+FORM+encodeURIComponent(t.station_name)+'">Report status</a></div>';}
- var c=document.getElementById("card");c.innerHTML=h;var x=c.querySelector(".x");if(x)x.onclick=function(){picked=null;draw();pins();};
+ if(t){var dd=me?dist(me,t):null;walk=dd==null?"Directions":(dd<20?"You are here":far(dd)+" · Walk there");}
+ // Only rebuild the card when it really changed, so buttons stay tappable while you walk.
+ var c=document.getElementById("card"),ds=document.getElementById("dst");
+ if(h==cardKey){if(ds)ds.textContent=walk;document.getElementById("loc").className=game?"on":"";return;}
+ cardKey=h;c.innerHTML=h;ds=document.getElementById("dst");if(ds)ds.textContent=walk;var x=c.querySelector(".x");if(x)x.onclick=function(){picked=null;draw();pins();};
  var q=c.querySelector(".q");if(q)q.onclick=function(){stop();};
  var dm=c.querySelector(".dm");if(dm)dm.onclick=function(){if(!demo&&watch==null)startDemo();};
  document.getElementById("loc").className=game?"on":"";}
