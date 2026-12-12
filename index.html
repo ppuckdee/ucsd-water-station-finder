@@ -121,15 +121,15 @@ document.addEventListener("visibilitychange",function(){if(!document.hidden)load
 // Repaints Esri's street map in game colours: green ground, white roads, blue water, fewer labels.
 function gameStyle(st){var B="https://basemaps.arcgis.com/arcgis/rest/services/World_Basemap_v2/VectorTileServer";
  st.sprite=B+"/resources/sprites/sprite";st.glyphs=B+"/resources/fonts/{fontstack}/{range}.pbf";st.sources.esri.url=B;
- var out=[{id:"bg",type:"background",paint:{"background-color":"#BFE3A0"}}];
+ var out=[{id:"bg",type:"background",paint:{"background-color":"#DFF1CB"}}];
  st.layers.forEach(function(l){var id=String(l.id),g=id.split("/")[0];
-  if(l.type=="fill"){var c="#CBE9AD";if(/^Building/.test(g))return;
-   if(/Water area|Marine|Bathymetry/.test(g))c="#8CC8F2";else if(/forest|park|Golf|Openspace|Vegetation|Cemetery|Zoo/i.test(g))c="#A3D67C";
-   else if(g=="Beach")c="#F6E7B0";else if(/Pedestrian|Transportation|Airport|Port|Freight/.test(g))c="#E6EFCB";else if(g=="Land")c="#BFE3A0";
+  if(l.type=="fill"){var c="#E6F4D6";if(/^Building/.test(g))return;
+   if(/Water area|Marine|Bathymetry/.test(g))c="#8CC8F2";else if(/forest|park|Golf|Openspace|Vegetation|Cemetery|Zoo/i.test(g))c="#C6E6A8";
+   else if(g=="Beach")c="#F6E7B0";else if(/Pedestrian|Transportation|Airport|Port|Freight/.test(g))c="#F0F6E1";else if(g=="Land")c="#DFF1CB";
    l.paint={"fill-color":c};out.push(l);return;}
   if(l.type=="line"){var p=l.paint||{};delete p["line-dasharray"];delete p["line-pattern"];
-   if(/^Road/.test(g))p["line-color"]=/casing/.test(id)?"#A9CF86":"#FFFFFF";else if(g=="Trail or path")p["line-color"]="#FFF4C7";
-   else if(g=="Railroad")p["line-color"]="#B9C9A0";else if(/Water line|Coastline/.test(g))p["line-color"]="#8CC8F2";else return;
+   if(/^Road/.test(g))p["line-color"]=/casing/.test(id)?"#C5DEAB":"#FFFFFF";else if(g=="Trail or path")p["line-color"]="#FFF4C7";
+   else if(g=="Railroad")p["line-color"]="#CBD8B6";else if(/Water line|Coastline/.test(g))p["line-color"]="#8CC8F2";else return;
    l.paint=p;out.push(l);return;}
   if(l.type=="symbol"){if(!/^(Road|Education|Landmark|Building|Park or farming|Neighborhood)$/.test(g)||/arrow|shield/i.test(id))return;
    l.paint=l.paint||{};l.paint["text-color"]="#182B49";l.paint["text-halo-color"]="#FFFFFF";l.paint["text-halo-width"]=1.500;out.push(l);}});
@@ -139,7 +139,7 @@ require(["esri/Map","esri/views/SceneView","esri/layers/GraphicsLayer","esri/lay
  // Real building shapes from OpenStreetMap, drawn in 3D.
  var buildings=new SceneLayer({portalItem:{id:"ca0470dbbddb4db28bad74ed39949e25"},popupEnabled:false,
   renderer:{type:"simple",symbol:{type:"mesh-3d",symbolLayers:[{type:"fill",material:{color:"#FAEEDA",colorMixMode:"replace"},edges:{type:"solid",color:[186,117,23,0.500],size:0.700}}]}}});
- view=new SceneView({container:"map",map:new Map({ground:{surfaceColor:"#BFE3A0"},layers:[buildings,stLayer,meLayer]}),center:HOME.center,zoom:HOME.zoom,qualityProfile:"low",popupEnabled:false,
+ view=new SceneView({container:"map",map:new Map({ground:{surfaceColor:"#DFF1CB"},layers:[buildings,stLayer,meLayer]}),center:HOME.center,zoom:HOME.zoom,qualityProfile:"low",popupEnabled:false,
   environment:{atmosphereEnabled:false,starsEnabled:false,background:{type:"color",color:[181,212,244,1]}},ui:{components:["attribution"]}});
  view.on("click",function(e){view.hitTest(e,{include:[stLayer]}).then(function(r){var hit=r.results.filter(function(x){return x.graphic&&x.graphic.attributes;})[0];
   picked=hit?stations.filter(function(s){return s.i==hit.graphic.attributes.i;})[0]||null:null;
